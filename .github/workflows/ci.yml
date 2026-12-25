@@ -1,5 +1,8 @@
 name: Java 21
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -25,3 +28,32 @@ jobs:
           name: tradecore-java21
           path: target/tradecore.jar
           if-no-files-found: error
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/download-artifact@v4
+        with:
+          name: tradecore-java21
+          path: dist
+      - name: Publish only when the release version changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          if git diff --quiet HEAD^ HEAD -- VERSION; then exit 0; fi
+          version=$(cat VERSION)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          if gh release view "v$version" >/dev/null 2>&1; then exit 0; fi
+          cd dist
+          sha256sum tradecore.jar > tradecore.jar.sha256
+          gh release create "v$version" tradecore.jar tradecore.jar.sha256 --target "$GITHUB_SHA" \
+            --title "TradeCore v$version" \
+            --notes 'Java 21 educational stock exchange simulator. Download tradecore.jar and run `java -jar tradecore.jar` in an empty directory. Enter `DEMO` for a guided session, `HELP` for commands and `EXIT` to close. All accounts and trades are simulated. Includes the SHA-256 checksum.'

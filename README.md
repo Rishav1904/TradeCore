@@ -1,8 +1,23 @@
 # TradeCore – Stock Exchange Order Matching Engine
 
+[![Java 21 build and JUnit tests](https://github.com/Rishav1904/TradeCore/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Rishav1904/TradeCore/actions/workflows/ci.yml)
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Rishav1904/TradeCore)
+
+[Download a release](https://github.com/Rishav1904/TradeCore/releases/latest) · [Architecture](#architecture) · [Matching rules](docs/MATCHING_ALGORITHM.md) · [Benchmark results](#verification)
+
 A Java 21 command-line simulator for price-time matching, asset reservations and crash recovery. All money and shares are simulated. No external services, trading APIs or application dependencies are required.
 
 **The problem** is to match orders fairly while preventing two concurrent commands from spending the same assets, even across different symbols. TradeCore orders all state changes through one bounded queue, plans fills against a price ladder and records the input for replay.
+
+## Try it in your browser
+
+Open **Codespaces** above and create a workspace on `main`. Setup runs the Java 21 test suite and packages the CLI. After setup finishes, run this in the integrated terminal.
+
+```sh
+printf 'DEMO\nEXIT\n' | java -Dtradecore.data="$(mktemp -d)" -jar target/tradecore.jar
+```
+
+For an interactive session, run `java -jar target/tradecore.jar` and enter `HELP`. Stop the Codespace when finished to conserve your usage allowance.
 
 ## Quick start
 
@@ -77,18 +92,21 @@ RELIANCE, TCS, INFY, HDFCBANK and WIPRO are initially available. Use positive wh
 
 ## Architecture
 
+For a new order, one writer records the command before changing the book. Concurrent callers share the same queue, so two commands cannot spend the same funds simultaneously.
+
 ```mermaid
 flowchart TD
-  A[Console or script] --> B[Terminal]
-  B --> C[Bounded queue]
-  D[Java clients] --> C
-  C --> E[Single writer]
-  E --> F[Journal]
-  E --> G[Exchange]
-  G --> H[Order books]
-  G --> I[Accounts and ledger]
-  F --> J[WAL and checkpoint]
+  A["Terminal or script"] --> Q["Bounded command queue"]
+  B["Java clients"] --> Q
+  Q --> W["Single writer"]
+  W -->|"New mutation"| J["Append and force journal"]
+  J -->|"After durable write"| E["Apply command"]
+  E --> P["Plan fills by price and FIFO"]
+  P --> S["Settle trades and reserve resting balance"]
+  S --> R["Return receipt"]
 ```
+
+[Follow a command through the engine](docs/ARCHITECTURE.md) · [See how replay works](docs/PERSISTENCE.md)
 
 ```mermaid
 classDiagram
@@ -141,6 +159,8 @@ stateDiagram-v2
 P counts price levels. [Full complexity](docs/COMPLEXITY_ANALYSIS.md) includes accounts, symbols and history. Java records, BigDecimal, the concurrency API and NIO cover runtime needs. JUnit 5 and JMH are development dependencies.
 
 ## Verification
+
+![JMH lookup throughput and median latency across three book sizes](docs/lookup.svg)
 
 The verified build passed 95 tests with zero failures, errors or skips. The suite exercises matching, ownership, settlement, queue saturation, concurrent clients, recovery after a forced JVM halt, corruption handling and a seeded 400-command invariant check. Run `mvn -Dtest=InvariantTest test` for the replay comparison.
 
