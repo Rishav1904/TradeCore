@@ -1,0 +1,27 @@
+name: Java 21
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Compile, run JUnit and package
+        run: ./mvnw -B -ntp clean verify
+      - name: Run the packaged demo in a temporary directory
+        run: |
+          printf 'DEMO\nEXIT\n' | java -Dtradecore.data="$RUNNER_TEMP/demo" -jar target/tradecore.jar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tradecore-java21
+          path: target/tradecore.jar
+          if-no-files-found: error

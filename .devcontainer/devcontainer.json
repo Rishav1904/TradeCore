@@ -1,0 +1,12 @@
+{
+  "name": "TradeCore · Java 21",
+  "image": "mcr.microsoft.com/devcontainers/java:1-21-bookworm",
+  "postCreateCommand": "./mvnw -B -ntp verify",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "vscjava.vscode-java-pack"
+      ]
+    }
+  }
+}
